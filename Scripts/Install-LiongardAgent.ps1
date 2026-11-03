@@ -16,7 +16,9 @@
 
 .PARAMETER InstancePrefix
     Liongard instance prefix (e.g. "us1" for us1.app.liongard.com). May also be
-    passed as a full URL - the script extracts the subdomain automatically.
+    passed as a full URL - the script extracts the subdomain automatically. A
+    hostname outside app.liongard.com (e.g. "nemean.appdev.liongard.com") is used
+    as the full host.
 
 .PARAMETER ApiTokenKey
     API key used for Liongard platform operations (environment resolution, agent
@@ -1076,7 +1078,7 @@ function Get-LiongardEnvironment {
         [Parameter(Mandatory)][hashtable]$Headers
     )
 
-    $uri = "https://$InstancePrefix.app.liongard.com/api/v1/environments"
+    $uri = "https://$(Get-LiongardHost -InstancePrefix $InstancePrefix)/api/v1/environments"
 
     try {
         $response = Invoke-RestMethod -Uri $uri -Headers $Headers -ErrorAction Stop
@@ -1241,6 +1243,18 @@ function Resolve-InstancePrefix {
     }
 
     return $sanitized
+}
+
+# Full hostname of the instance. A bare prefix ("us1") is a production instance under app.liongard.com; any other
+# hostname (e.g. "nemean.appdev.liongard.com", a dev or QA instance) is used as given.
+function Get-LiongardHost {
+    param([Parameter(Mandatory)][string]$InstancePrefix)
+
+    if ($InstancePrefix -match '\.') {
+        return $InstancePrefix
+    }
+
+    return "$InstancePrefix.app.liongard.com"
 }
 
 function Get-LocalMachineGuid {
@@ -1556,7 +1570,7 @@ function Invoke-LiongardRemoteAgentRemoval {
     }
 
     Write-Host ("Attempting to delete Liongard agent ID {0} (score {1}). Signals: {2}" -f $agentId, $match.Score, ($match.Reasons -join '; '))
-    $liongardUrl = "$InstancePrefix.app.liongard.com"
+    $liongardUrl = Get-LiongardHost -InstancePrefix $InstancePrefix
     try {
         Remove-LiongardAgent -LiongardURL $liongardUrl -ApiKey $ApiKey -ApiSecret $ApiSecret -AgentID ([int]$agentId) -Confirm:$false
         Write-Host ("Remote Liongard agent ID {0} deleted successfully." -f $agentId)
@@ -1742,7 +1756,7 @@ function Get-MaskedInstallArgument {
 }
 
 function Get-ProxyEnvironmentSnapshot {
-    $entries = New-Object System.Collections.Generic.List[object]
+    $entries = [System.Collections.Generic.List[object]]::new()
     $proxyNames = @(
         'HTTP_PROXY',
         'HTTPS_PROXY',
@@ -1987,7 +2001,7 @@ function Get-BundlePackageRecord {
 }
 
 function Get-VcRuntimeRegistryStatus {
-    $results = New-Object System.Collections.Generic.List[object]
+    $results = [System.Collections.Generic.List[object]]::new()
 
     foreach ($arch in @('X86','X64')) {
         $path = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$arch"
@@ -2113,17 +2127,23 @@ function Get-InstallerFailureHint {
     if ($content -match '(?i)unable to contact the Liongard server with the URL and credentials provided') {
         $hints.Add('The Liongard MSI could not validate registration against the Liongard API endpoint.') | Out-Null
     }
-    if ($content -match '(?i)\bPROXYURL\s*=\s*(?<proxy>[^\r\n]+)') {
-        $proxyValue = $Matches['proxy'].Trim().Trim('"')
-        if (-not [string]::IsNullOrWhiteSpace($proxyValue)) {
-            $maskedProxy = if ($proxyValue -match '^(?<scheme>https?://)(?<user>[^:/@]+)(:(?<pass>[^@]*))?@(?<host>.+)$') {
-                "{0}{1}:****@{2}" -f $Matches['scheme'], $Matches['user'], $Matches['host']
-            }
-            else {
-                $proxyValue
-            }
-            $hints.Add("MSI runtime proxy value: $maskedProxy") | Out-Null
+    # Take only the value: the quoted string, or the token up to the next space. The
+    # installer is always passed ProxyUrl="" followed by other arguments on the same line,
+    # so matching to the end of the line reported LiongardEnvironment=... as the proxy, and
+    # would print any argument that follows it. Use the first non-empty value in the log.
+    $proxyValue = $null
+    foreach ($proxyMatch in [regex]::Matches($content, '(?i)\bPROXYURL\s*=\s*(?:"(?<proxy>[^"]*)"|(?<proxy>[^\s"]+))')) {
+        $candidate = $proxyMatch.Groups['proxy'].Value.Trim()
+        if (-not [string]::IsNullOrWhiteSpace($candidate)) { $proxyValue = $candidate; break }
+    }
+    if ($proxyValue) {
+        $maskedProxy = if ($proxyValue -match '^(?<scheme>https?://)(?<user>[^:/@]+)(:(?<pass>[^@]*))?@(?<host>.+)$') {
+            "{0}{1}:****@{2}" -f $Matches['scheme'], $Matches['user'], $Matches['host']
         }
+        else {
+            $proxyValue
+        }
+        $hints.Add("MSI runtime proxy value: $maskedProxy") | Out-Null
     }
     if ($content -match '(?i)\bRebootPending\s*=\s*1\b' -or $content -match '(?i)\bMsiSystemRebootPending\s*=\s*1\b') {
         $hints.Add('A pending reboot was detected during installation. This was not the primary failure in this run, but it can interfere with future installer attempts.') | Out-Null
@@ -2457,9 +2477,9 @@ function Get-FinalRunStatus {
     param(
         [Parameter(Mandatory)][int]$InstallerExitCode,
         [Parameter(Mandatory)][bool]$AgentDetected,
-        [Parameter(Mandatory)][pscustomobject[]]$Components,
-        [Parameter(Mandatory)][string[]]$Warnings,
-        [Parameter(Mandatory)][string[]]$Errors
+        [Parameter(Mandatory)][AllowEmptyCollection()][pscustomobject[]]$Components,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Warnings,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Errors
     )
 
     if ($Errors.Count -gt 0 -and ($InstallerExitCode -ne 0 -and $InstallerExitCode -ne 3010)) {
@@ -2573,7 +2593,7 @@ try {
     Write-Host "No Liongard Agent installation was found. Proceeding with installation..."
 
     $instancePrefix = Resolve-InstancePrefix -Value $InstancePrefix
-    $liongardHost = "$instancePrefix.app.liongard.com"
+    $liongardHost = Get-LiongardHost -InstancePrefix $instancePrefix
     $localHostname = $env:COMPUTERNAME
     $localMachineGuid = Get-LocalMachineGuid
     $localHostnames = Get-LocalHostnameVariant -PrimaryName $localHostname
