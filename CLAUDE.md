@@ -20,6 +20,7 @@ liongard-powershell/
 │   ├── Uninstall-LiongardAgent.ps1
 │   ├── Install-Cosign.ps1
 │   ├── Test-LiongardAgentHeartbeat.ps1
+│   ├── Test-LiongardAgentProxy.ps1
 │   ├── Test-LiongardHeartbeatLog.ps1
 │   └── Test-LiongardScheduledTask.ps1
 ├── Scripts/               # Standalone operational scripts

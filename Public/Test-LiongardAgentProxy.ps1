@@ -33,7 +33,8 @@ function Test-LiongardAgentProxy {
                 Where-Object { $_.RemotePort -in @(80, 443) -and $_.RemotePort -ne $proxyPort }
 
             if ($bad) {
-                $bad | Format-Table -AutoSize | Out-String | Write-LiongardLog
+                $badTable = $bad | Format-Table -AutoSize | Out-String
+                Write-LiongardLog -Message "Direct HTTP/S connections from the agent:$badTable" -Level "ERROR"
                 throw "Agent has direct established HTTP/S connections instead of only using proxy."
             }
         }

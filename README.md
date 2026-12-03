@@ -42,7 +42,7 @@ Import-Module .\PSLiongard.psd1 -Force
 Get-Command -Module PSLiongard
 ```
 
-If the import succeeded you'll see ~11 functions listed (e.g. `Get-LiongardAgent`, `Install-LiongardAgent`, etc.).
+If the import succeeded you'll see ~12 functions listed (e.g. `Get-LiongardAgent`, `Install-LiongardAgent`, etc.).
 
 ---
 
@@ -59,6 +59,7 @@ If the import succeeded you'll see ~11 functions listed (e.g. `Get-LiongardAgent
 | `Uninstall-LiongardAgent` | Uninstall the agent and clean up local files |
 | `Install-Cosign` | Download, verify, and install the cosign binary |
 | `Test-LiongardAgentHeartbeat` | Assert the agent has heartbeated within N minutes |
+| `Test-LiongardAgentProxy` | Assert the agent makes no direct HTTP/S connections that bypass the configured proxy |
 | `Test-LiongardHeartbeatLog` | Assert heartbeat log files exist and have content |
 | `Test-LiongardScheduledTask` | Assert the `LiongardAgentUpdater` scheduled task exists |
 
@@ -236,6 +237,7 @@ psliongard/
 │   ├── Uninstall-LiongardAgent.ps1
 │   ├── Install-Cosign.ps1
 │   ├── Test-LiongardAgentHeartbeat.ps1
+│   ├── Test-LiongardAgentProxy.ps1
 │   ├── Test-LiongardHeartbeatLog.ps1
 │   └── Test-LiongardScheduledTask.ps1
 ├── Scripts/                 # Standalone operational scripts

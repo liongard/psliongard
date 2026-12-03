@@ -18,6 +18,7 @@
         'Uninstall-LiongardAgent',
         'Install-Cosign',
         'Test-LiongardAgentHeartbeat',
+        'Test-LiongardAgentProxy',
         'Test-LiongardHeartbeatLog',
         'Test-LiongardScheduledTask'
     )
